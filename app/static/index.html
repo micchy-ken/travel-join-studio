@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Travel Join Studio - NAS無劣化動画結合</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #171b24;
+      --surface-2: #1f2533;
+      --border: #2c3447;
+      --text: #eef2f9;
+      --muted: #9aa5bc;
+      --primary: #4f8cff;
+      --primary-hover: #3b7bff;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 7px;
+      padding: 6px 11px;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--primary);
+      background: #273044;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+    button.danger {
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.4);
+    }
+    button.danger.active {
+      background: rgba(248, 113, 113, 0.18);
+      border-color: var(--danger);
+    }
+    button.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    input[type="text"], input[type="number"], select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      outline: none;
+    }
+    input[type="text"]:focus, input[type="number"]:focus, select:focus {
+      border-color: var(--primary);
+    }
+    input[type="range"] {
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--success); border-color: rgba(52, 211, 153, 0.4); }
+    .pill.warn { color: var(--warning); border-color: rgba(251, 191, 36, 0.4); }
+    .pill.info { color: #93c5fd; border-color: rgba(79, 140, 255, 0.4); }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .card-body {
+      padding: 12px 14px;
+    }
+
+    /* Clip list */
+    .filter-bar {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.015);
+    }
+    .filter-bar button {
+      padding: 4px 9px;
+      font-size: 12px;
+    }
+    .clip-list {
+      max-height: 76vh;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .clip-item {
+      display: grid;
+      grid-template-columns: 92px 1fr;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 0.15s, opacity 0.15s, background 0.15s;
+    }
+    .clip-item:hover { border-color: #4b5a7a; }
+    .clip-item.selected {
+      border-color: var(--primary);
+      background: #232d45;
+    }
+    .clip-item.excluded {
+      opacity: 0.45;
+      border-style: dashed;
+    }
+
+    .thumb-wrap {
+      position: relative;
+      width: 92px;
+      height: 54px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #0a0c10;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .thumb-idx {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: 11px;
+      font-family: monospace;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .thumb-dur {
+      position: absolute;
+      bottom: 3px;
+      right: 3px;
+      background: rgba(0, 0, 0, 0.78);
+      color: #fff;
+      font-size: 11px;
+      font-family: monospace;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .thumb-dur.long {
+      background: rgba(251, 191, 36, 0.9);
+      color: #111;
+      font-weight: 700;
+    }
+
+    .clip-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .clip-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .clip-name {
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .clip-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: monospace;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .clip-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .clip-actions button {
+      padding: 2px 7px;
+      font-size: 11.5px;
+    }
+    .badge-mini {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .badge-copy { color: var(--success); border-color: rgba(52, 211, 153, 0.4); }
+    .badge-norm { color: var(--warning); border-color: rgba(251, 191, 36, 0.4); }
+    .badge-trim { color: #93c5fd; border-color: rgba(79, 140, 255, 0.5); }
+
+    /* Right column */
+    .right-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .video-stage {
+      background: #050608;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 16 / 9;
+      max-height: 410px;
+      width: 100%;
+    }
+    .video-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .trim-timeline-bar {
+      position: relative;
+      height: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      margin: 10px 0 6px;
+      overflow: hidden;
+    }
+    .trim-keep-range {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(79, 140, 255, 0.55);
+      border-left: 2px solid var(--primary);
+      border-right: 2px solid var(--primary);
+    }
+    .trim-playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--success);
+    }
+
+    .trim-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    @media (max-width: 640px) {
+      .trim-grid { grid-template-columns: 1fr; }
+    }
+
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 820px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12.5px;
+    }
+    .stat-line {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .progress-outer {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .progress-inner {
+      height: 100%;
+      background: var(--success);
+      width: 0%;
+      transition: width 0.25s;
+    }
+
+    .outputs-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .output-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .output-row a {
+      color: #93c5fd;
+      text-decoration: none;
+    }
+    .output-row a:hover { text-decoration: underline; }
+
+    .kbd-hint {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    kbd {
+      font-family: monospace;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1f2937;
+      color: #fff;
+      border: 1px solid var(--primary);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <h1>Travel Join Studio</h1>
+        <span id="base-spec-pill" class="pill info">読み込み中...</span>
+        <span id="total-summary-pill" class="pill">採用 0本 / 合計 00:00</span>
+      </div>
+      <div class="topbar-controls">
+        <select id="folder-select" title="作業フォルダ"></select>
+        <button id="btn-reload" title="フォルダを再スキャン">再読み込み</button>
+        <button id="btn-save">編集を保存</button>
+        <button id="btn-reset" class="danger" title="除外・トリミングを初期連番状態にリセット">初期連番に戻す</button>
+      </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="main-grid">
+
+      <!-- Left: Sequential Clips List -->
+      <section class="card">
+        <div class="card-header">
+          <h2>連番クリップ一覧</h2>
+          <div class="btn-group">
+            <button id="btn-include-all" style="padding:3px 8px;font-size:12px;">すべて採用</button>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <button data-filter="all" class="filter-btn active">すべて (<span id="cnt-all">0</span>)</button>
+          <button data-filter="active" class="filter-btn">採用 (<span id="cnt-active">0</span>)</button>
+          <button data-filter="long" class="filter-btn">長尺のみ &gt;5秒 (<span id="cnt-long">0</span>)</button>
+          <button data-filter="excluded" class="filter-btn">省いた (<span id="cnt-excluded">0</span>)</button>
+        </div>
+        <div id="clip-list" class="clip-list"></div>
+      </section>
+
+      <!-- Right: Preview/Trim + Audio/Export -->
+      <div class="right-stack">
+
+        <!-- Video Preview & Trimmer -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="editor-title">クリップを選択してください</h2>
+              <div id="editor-sub" style="font-size:12px;color:var(--muted);font-family:monospace;"></div>
+            </div>
+            <div id="editor-compat-pill"></div>
+          </div>
+          <div class="card-body">
+            <div class="video-stage">
+              <video id="video-player" controls preload="metadata"></video>
+            </div>
+
+            <!-- Visual Trim Bar -->
+            <div class="trim-timeline-bar">
+              <div id="trim-keep-range" class="trim-keep-range" style="left:0%;width:100%;"></div>
+              <div id="trim-playhead" class="trim-playhead" style="left:0%;"></div>
+            </div>
+
+            <!-- Playback & Quick Actions -->
+            <div class="control-row">
+              <div class="btn-group">
+                <button id="btn-play-segment" class="primary">▶ 採用区間を再生</button>
+                <button id="btn-seek-m5">-5秒</button>
+                <button id="btn-seek-m1">-1秒</button>
+                <button id="btn-seek-p1">+1秒</button>
+                <button id="btn-seek-p5">+5秒</button>
+              </div>
+              <div class="btn-group">
+                <button id="btn-set-in">現在位置をIN</button>
+                <button id="btn-set-out">現在位置をOUT</button>
+                <button id="btn-reset-trim">フル尺に戻す</button>
+              </div>
+            </div>
+
+            <!-- Trim Sliders -->
+            <div class="trim-grid">
+              <div class="field" style="margin-bottom:0;">
+                <label>
+                  <span>開始位置 (IN)</span>
+                  <span id="label-in" style="font-family:monospace;color:var(--text);">00:00.0</span>
+                </label>
+                <input id="range-in" type="range" min="0" max="10" step="0.1" value="0" />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>
+                  <span>終了位置 (OUT)</span>
+                  <span id="label-out" style="font-family:monospace;color:var(--text);">00:00.0</span>
+                </label>
+                <input id="range-out" type="range" min="0" max="10" step="0.1" value="10" />
+              </div>
+            </div>
+
+            <!-- Cut Mode & Clip Actions -->
+            <div class="control-row" style="padding-top:8px;border-top:1px solid var(--border);">
+              <div class="btn-group" style="font-size:12.5px;">
+                <span style="color:var(--muted);">カット方式:</span>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="radio" name="trim-mode" value="copy" checked />
+                  <span>無劣化カット（爆速）</span>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="radio" name="trim-mode" value="exact" />
+                  <span>フレーム正確カット</span>
+                </label>
+              </div>
+              <div class="btn-group">
+                <button id="btn-toggle-exclude" class="danger">このクリップを省く</button>
+                <button id="btn-split-another">＋この動画から別区間も切り出す</button>
+                <button id="btn-next-clip">次のクリップ →</button>
+              </div>
+            </div>
+
+            <div class="kbd-hint" style="margin-top:8px;">
+              ショートカット: <kbd>Space</kbd> 再生/停止 / <kbd>I</kbd> IN設定 / <kbd>O</kbd> OUT設定 / <kbd>X</kbd> 省く切替 / <kbd>N</kbd> 次のクリップ
+            </div>
+          </div>
+        </section>
+
+        <!-- Audio & Export -->
+        <section class="card">
+          <div class="card-header">
+            <h2>BGM・音声設定 ＆ YouTube用MP4書き出し</h2>
+          </div>
+          <div class="card-body">
+            <div class="two-col">
+
+              <!-- Audio Settings -->
+              <div>
+                <div class="field">
+                  <label>音声モード</label>
+                  <div class="btn-group">
+                    <button data-audio="mix" class="audio-btn active">元音声＋BGMミックス</button>
+                    <button data-audio="bgm_only" class="audio-btn">BGMのみ</button>
+                    <button data-audio="orig_only" class="audio-btn">元音声そのまま</button>
+                  </div>
+                </div>
+
+                <div id="bgm-section">
+                  <div class="field">
+                    <label>
+                      <span>BGMファイル</span>
+                      <label style="color:#93c5fd;cursor:pointer;text-decoration:underline;">
+                        ＋PCからアップロード
+                        <input id="bgm-upload-input" type="file" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg" style="display:none;" />
+                      </label>
+                    </label>
+                    <div style="display:flex;gap:6px;">
+                      <select id="bgm-select" style="flex:1;"></select>
+                      <button id="btn-refresh-bgm">更新</button>
+                    </div>
+                    <audio id="bgm-preview" controls style="width:100%;height:32px;margin-top:4px;"></audio>
+                  </div>
+
+                  <div id="orig-vol-wrap" class="field">
+                    <label><span>元動画の音量</span><span id="orig-vol-val" style="font-family:monospace;">100%</span></label>
+                    <input id="orig-vol" type="range" min="0" max="200" value="100" />
+                  </div>
+
+                  <div class="field">
+                    <label><span>BGMの音量</span><span id="bgm-vol-val" style="font-family:monospace;">25%</span></label>
+                    <input id="bgm-vol" type="range" min="0" max="100" value="25" />
+                  </div>
+
+                  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12.5px;color:var(--muted);">
+                    <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+                      <input id="bgm-loop" type="checkbox" checked />
+                      <span>尺に合わせて自動ループ</span>
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;">
+                      フェードイン
+                      <input id="fade-in" type="number" min="0" max="10" step="0.5" value="0.5" style="width:56px;padding:3px 5px;" />秒
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;">
+                      フェードアウト
+                      <input id="fade-out" type="number" min="0" max="15" step="0.5" value="3.0" style="width:56px;padding:3px 5px;" />秒
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Export Settings -->
+              <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+                <div>
+                  <div class="stat-box" style="margin-bottom:10px;">
+                    <div class="stat-line">
+                      <span style="color:var(--muted);">書き出し対象クリップ</span>
+                      <strong id="stat-active">0本（合計 00:00）</strong>
+                    </div>
+                    <div class="stat-line">
+                      <span style="color:var(--muted);">映像 無劣化コピー</span>
+                      <strong id="stat-copy" style="color:var(--success);">0本</strong>
+                    </div>
+                    <div class="stat-line">
+                      <span style="color:var(--muted);">形式統一 / 正確カット変換</span>
+                      <strong id="stat-norm" style="color:var(--warning);">0本</strong>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label>縦動画が混ざった場合の背景処理（形式統一時）</label>
+                    <select id="vertical-fill">
+                      <option value="black">左右に黒帯（標準・高速）</option>
+                      <option value="blur">左右にぼかし背景（Vlog風）</option>
+                    </select>
+                  </div>
+
+                  <div class="field">
+                    <label>出力ファイル名（NASのoutputフォルダに保存）</label>
+                    <input id="output-filename" type="text" value="youtube_joined.mp4" style="font-family:monospace;" />
+                  </div>
+                </div>
+
+                <div>
+                  <button id="btn-export" class="primary" style="width:100%;padding:10px 14px;font-size:14px;">
+                    YouTube用MP4を書き出す
+                  </button>
+                  <div id="export-box" style="display:none;margin-top:8px;">
+                    <div class="progress-outer"><div id="export-bar" class="progress-inner"></div></div>
+                    <div id="export-msg" style="font-size:12px;color:var(--muted);margin-top:5px;"></div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Recent Outputs -->
+            <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:12.5px;font-weight:600;color:var(--muted);">書き出し済みファイル</span>
+                <button id="btn-refresh-outputs" style="padding:3px 8px;font-size:12px;">更新</button>
+              </div>
+              <div id="outputs-list" class="outputs-list"></div>
+            </div>
+
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      folder: '.',
+      baseSpec: null,
+      filesByName: {},
+      segments: [],
+      selectedUid: null,
+      filter: 'all',
+      audioMode: 'mix',
+      bgmFiles: [],
+      bgmName: '',
+      playSegmentOnly: false,
+      activeJobId: null,
+      pollTimer: null,
+    };
+
+    const videoEl = document.getElementById('video-player');
+    const bgmAudioEl = document.getElementById('bgm-preview');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function fmtTime(sec, withDec = false) {
+      sec = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      if (withDec) {
+        return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
+      }
+      return `${String(m).padStart(2, '0')}:${String(Math.floor(s)).padStart(2, '0')}`;
+    }
+
+    function fmtBytes(b) {
+      if (!b) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      let i = 0;
+      while (b >= 1024 && i < units.length - 1) { b /= 1024; i++; }
+      return `${b.toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
+    }
+
+    function getSeg(uid = state.selectedUid) {
+      return state.segments.find(s => s.uid === uid) || null;
+    }
+
+    function getMeta(seg) {
+      return state.filesByName[seg.filename] || { duration: 0, compatible: true, mismatch_reasons: [] };
+    }
+
+    function isTrimmed(seg) {
+      const meta = getMeta(seg);
+      return seg.in_sec > 0.05 || (meta.duration > 0 && seg.out_sec < meta.duration - 0.05);
+    }
+
+    function willStreamCopy(seg) {
+      const meta = getMeta(seg);
+      return Boolean(meta.compatible) && (!isTrimmed(seg) || seg.trim_mode === 'copy');
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const d = await res.json(); msg = d.detail || msg; } catch {}
+        throw new Error(msg);
+      }
+      return res.json();
+    }
+
+    async function loadFolders() {
+      const data = await api('/api/folders');
+      const sel = document.getElementById('folder-select');
+      sel.innerHTML = data.folders.map(f =>
+        `<option value="${encodeURIComponent(f.path)}">${f.label} (${f.video_count}本)</option>`
+      ).join('');
+      if (data.folders.length > 0) {
+        state.folder = data.folders[0].path;
+        sel.value = encodeURIComponent(state.folder);
+        await loadFolderClips(state.folder);
+      }
+    }
+
+    async function loadFolderClips(folder) {
+      state.folder = folder;
+      const data = await api(`/api/folders/clips?folder=${encodeURIComponent(folder)}`);
+      state.baseSpec = data.base_spec;
+      state.filesByName = {};
+      for (const f of data.files) state.filesByName[f.name] = f;
+      state.segments = data.segments;
+
+      // Apply saved settings
+      const s = data.saved_settings || {};
+      setAudioMode(s.audio_mode || 'mix');
+      document.getElementById('orig-vol').value = Math.round((s.orig_volume ?? 1.0) * 100);
+      document.getElementById('orig-vol-val').textContent = `${document.getElementById('orig-vol').value}%`;
+      document.getElementById('bgm-vol').value = Math.round((s.bgm_volume ?? 0.25) * 100);
+      document.getElementById('bgm-vol-val').textContent = `${document.getElementById('bgm-vol').value}%`;
+      document.getElementById('bgm-loop').checked = s.bgm_loop !== false;
+      document.getElementById('fade-in').value = s.fade_in_sec ?? 0.5;
+      document.getElementById('fade-out').value = s.fade_out_sec ?? 3.0;
+      document.getElementById('vertical-fill').value = s.vertical_fill || 'black';
+
+      const defaultOutName = s.output_filename || `${folder === '.' ? 'travel_join' : folder.replace(/[\\/]/g, '_')}_${new Date().toISOString().slice(0,10).replace(/-/g,'')}.mp4`;
+      document.getElementById('output-filename').value = defaultOutName;
+
+      const bs = state.baseSpec;
+      document.getElementById('base-spec-pill').textContent =
+        `基準: ${bs.width}x${bs.height} ${Math.round(bs.fps)}fps ${(bs.video_codec || '').toUpperCase()}`;
+
+      await loadBgmList(s.bgm_name || '');
+
+      state.selectedUid = state.segments.length ? state.segments[0].uid : null;
+      renderAll();
+      if (state.selectedUid) loadSelectedIntoPlayer();
+      if (data.has_saved_project) showToast('前回保存した編集状態を復元しました');
+    }
+
+    async function loadBgmList(preferredId = '') {
+      const data = await api(`/api/bgm?folder=${encodeURIComponent(state.folder)}`);
+      state.bgmFiles = data.bgm_files || [];
+      const sel = document.getElementById('bgm-select');
+      if (state.bgmFiles.length === 0) {
+        sel.innerHTML = `<option value="">（BGMがありません - 上からアップロード可能）</option>`;
+        state.bgmName = '';
+        bgmAudioEl.removeAttribute('src');
+        bgmAudioEl.load();
+        return;
+      }
+      sel.innerHTML = state.bgmFiles.map(b =>
+        `<option value="${encodeURIComponent(b.id)}">${b.source === 'folder' ? '[フォルダ内] ' : ''}${b.name} (${fmtTime(b.duration)})</option>`
+      ).join('');
+      const target = preferredId && state.bgmFiles.some(b => b.id === preferredId)
+        ? preferredId
+        : state.bgmFiles[0].id;
+      state.bgmName = target;
+      sel.value = encodeURIComponent(target);
+      updateBgmPreview();
+    }
+
+    function updateBgmPreview() {
+      if (!state.bgmName) {
+        bgmAudioEl.removeAttribute('src');
+        bgmAudioEl.load();
+        return;
+      }
+      bgmAudioEl.src = `/api/bgm/stream?id=${encodeURIComponent(state.bgmName)}&folder=${encodeURIComponent(state.folder)}`;
+    }
+
+    async function loadOutputs() {
+      const data = await api('/api/outputs');
+      const box = document.getElementById('outputs-list');
+      if (!data.outputs || data.outputs.length === 0) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--muted);">まだ書き出し済みファイルはありません</div>`;
+        return;
+      }
+      box.innerHTML = data.outputs.map(o => `
+        <div class="output-row">
+          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <strong>${o.name}</strong>
+            <span style="color:var(--muted);margin-left:8px;font-family:monospace;">${fmtTime(o.duration)} / ${fmtBytes(o.size_bytes)}</span>
+          </div>
+          <a href="/api/outputs/download/${encodeURIComponent(o.name)}" download>ダウンロード</a>
+        </div>
+      `).join('');
+    }
+
+    function renderAll() {
+      renderClipList();
+      renderEditorInfo();
+      renderStats();
+    }
+
+    function renderStats() {
+      const total = state.segments.length;
+      const active = state.segments.filter(s => !s.excluded);
+      const excludedCount = total - active.length;
+      const longCount = state.segments.filter(s => (getMeta(s).duration || 0) > 5.0).length;
+
+      document.getElementById('cnt-all').textContent = total;
+      document.getElementById('cnt-active').textContent = active.length;
+      document.getElementById('cnt-long').textContent = longCount;
+      document.getElementById('cnt-excluded').textContent = excludedCount;
+
+      const totalSec = active.reduce((acc, s) => acc + Math.max(0, s.out_sec - s.in_sec), 0);
+      const copyCount = active.filter(s => willStreamCopy(s)).length;
+      const normCount = active.length - copyCount;
+
+      document.getElementById('total-summary-pill').textContent = `採用 ${active.length}/${total}本 • 合計 ${fmtTime(totalSec)}`;
+      document.getElementById('stat-active').textContent = `${active.length}本（合計 ${fmtTime(totalSec)}）`;
+      document.getElementById('stat-copy').textContent = `${copyCount}本`;
+      document.getElementById('stat-norm').textContent = `${normCount}本`;
+    }
+
+    function getFilteredSegments() {
+      return state.segments
+        .map((s, index) => ({ seg: s, index }))
+        .filter(({ seg }) => {
+          if (state.filter === 'active') return !seg.excluded;
+          if (state.filter === 'excluded') return seg.excluded;
+          if (state.filter === 'long') return (getMeta(seg).duration || 0) > 5.0;
+          return true;
+        });
+    }
+
+    function renderClipList() {
+      const list = document.getElementById('clip-list');
+      const items = getFilteredSegments();
+      if (items.length === 0) {
+        list.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);font-size:12.5px;">該当するクリップがありません</div>`;
+        return;
+      }
+
+      list.innerHTML = items.map(({ seg, index }) => {
+        const meta = getMeta(seg);
+        const dur = Math.max(0, seg.out_sec - seg.in_sec);
+        const isLong = (meta.duration || 0) > 5.0;
+        const trimmed = isTrimmed(seg);
+        const copyOk = willStreamCopy(seg);
+        const selClass = seg.uid === state.selectedUid ? 'selected' : '';
+        const excClass = seg.excluded ? 'excluded' : '';
+        const thumbUrl = `/api/media/thumb?folder=${encodeURIComponent(state.folder)}&name=${encodeURIComponent(seg.filename)}`;
+
+        return `
+          <div class="clip-item ${selClass} ${excClass}" data-uid="${seg.uid}">
+            <div class="thumb-wrap">
+              <img src="${thumbUrl}" loading="lazy" alt="${seg.filename}" />
+              <span class="thumb-idx">#${index + 1}</span>
+              <span class="thumb-dur ${isLong ? 'long' : ''}">${fmtTime(dur)}</span>
+            </div>
+            <div class="clip-info">
+              <div class="clip-title-row">
+                <span class="clip-name" title="${seg.filename}">${seg.filename}</span>
+                <span class="badge-mini ${copyOk ? 'badge-copy' : 'badge-norm'}">${copyOk ? '無劣化' : '統一'}</span>
+              </div>
+              <div class="clip-meta">
+                <span>${meta.width || '?'}x${meta.height || '?'} ${Math.round(meta.fps || 0)}p</span>
+                ${!meta.has_audio ? '<span>無音</span>' : ''}
+                ${trimmed ? `<span class="badge-mini badge-trim">✂ ${fmtTime(seg.in_sec)}→${fmtTime(seg.out_sec)}</span>` : ''}
+              </div>
+              <div class="clip-actions" onclick="event.stopPropagation()">
+                <button class="danger ${seg.excluded ? 'active' : ''}" onclick="toggleExclude('${seg.uid}')">
+                  ${seg.excluded ? '戻す' : '省く'}
+                </button>
+                <button onclick="moveSegment(${index}, -1)" ${index === 0 ? 'disabled' : ''}>↑</button>
+                <button onclick="moveSegment(${index}, 1)" ${index === state.segments.length - 1 ? 'disabled' : ''}>↓</button>
+                <button onclick="duplicateSegment('${seg.uid}')" title="同じ動画からもう1区間切り出す">＋複製</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.clip-item').forEach(el => {
+        el.addEventListener('click', () => selectSegment(el.dataset.uid));
+      });
+    }
+
+    function selectSegment(uid) {
+      state.selectedUid = uid;
+      state.playSegmentOnly = false;
+      renderClipList();
+      renderEditorInfo();
+      loadSelectedIntoPlayer();
+    }
+
+    function loadSelectedIntoPlayer() {
+      const seg = getSeg();
+      if (!seg) return;
+      const src = `/api/media/stream?folder=${encodeURIComponent(state.folder)}&name=${encodeURIComponent(seg.filename)}`;
+      if (videoEl.dataset.loadedSrc !== src) {
+        videoEl.dataset.loadedSrc = src;
+        videoEl.src = src;
+        videoEl.load();
+        videoEl.onloadedmetadata = () => {
+          videoEl.currentTime = seg.in_sec || 0;
+          updateTrimVisuals();
+        };
+      } else {
+        videoEl.currentTime = seg.in_sec || 0;
+        updateTrimVisuals();
+      }
+    }
+
+    function renderEditorInfo() {
+      const seg = getSeg();
+      if (!seg) {
+        document.getElementById('editor-title').textContent = 'クリップがありません';
+        document.getElementById('editor-sub').textContent = '';
+        return;
+      }
+      const meta = getMeta(seg);
+      const dur = Math.max(0.1, meta.duration || 1);
+      const idx = state.segments.findIndex(s => s.uid === seg.uid) + 1;
+
+      document.getElementById('editor-title').textContent = `#${idx} ${seg.filename}${seg.excluded ? '（除外中）' : ''}`;
+      document.getElementById('editor-sub').textContent =
+        `${meta.width}x${meta.height} / ${meta.fps}fps / ${(meta.video_codec || '').toUpperCase()} / 元尺 ${fmtTime(dur, true)} / 採用長 ${fmtTime(seg.out_sec - seg.in_sec, true)}${meta.has_audio ? '' : ' / 音声なし(自動無音付与)'}`;
+
+      const copyOk = willStreamCopy(seg);
+      const reason = !meta.compatible ? (meta.mismatch_reasons || []).join(', ') : (seg.trim_mode === 'exact' ? 'フレーム正確カット指定' : '');
+      document.getElementById('editor-compat-pill').innerHTML = copyOk
+        ? `<span class="pill ok">映像 無劣化コピー</span>`
+        : `<span class="pill warn" title="${reason}">高画質統一 (${reason || '変換'})</span>`;
+
+      const rIn = document.getElementById('range-in');
+      const rOut = document.getElementById('range-out');
+      rIn.max = dur.toFixed(1);
+      rOut.max = dur.toFixed(1);
+      rIn.value = seg.in_sec.toFixed(1);
+      rOut.value = seg.out_sec.toFixed(1);
+      document.getElementById('label-in').textContent = fmtTime(seg.in_sec, true);
+      document.getElementById('label-out').textContent = fmtTime(seg.out_sec, true);
+
+      document.querySelectorAll('input[name="trim-mode"]').forEach(el => {
+        el.checked = el.value === seg.trim_mode;
+      });
+
+      const excBtn = document.getElementById('btn-toggle-exclude');
+      excBtn.textContent = seg.excluded ? 'このクリップを戻す (X)' : 'このクリップを省く (X)';
+      excBtn.classList.toggle('active', seg.excluded);
+
+      updateTrimVisuals();
+    }
+
+    function updateTrimVisuals() {
+      const seg = getSeg();
+      if (!seg) return;
+      const meta = getMeta(seg);
+      const dur = Math.max(0.1, meta.duration || 1);
+      const leftPct = Math.min(100, Math.max(0, (seg.in_sec / dur) * 100));
+      const widthPct = Math.min(100 - leftPct, Math.max(1, ((seg.out_sec - seg.in_sec) / dur) * 100));
+      const curPct = Math.min(100, Math.max(0, ((videoEl.currentTime || 0) / dur) * 100));
+
+      const keepEl = document.getElementById('trim-keep-range');
+      keepEl.style.left = `${leftPct}%`;
+      keepEl.style.width = `${widthPct}%`;
+      document.getElementById('trim-playhead').style.left = `${curPct}%`;
+    }
+
+    function toggleExclude(uid) {
+      const seg = getSeg(uid);
+      if (!seg) return;
+      seg.excluded = !seg.excluded;
+      renderAll();
+    }
+
+    function moveSegment(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= state.segments.length) return;
+      const tmp = state.segments[idx];
+      state.segments[idx] = state.segments[target];
+      state.segments[target] = tmp;
+      renderAll();
+    }
+
+    function duplicateSegment(uid) {
+      const idx = state.segments.findIndex(s => s.uid === uid);
+      if (idx < 0) return;
+      const src = state.segments[idx];
+      const meta = getMeta(src);
+      const dur = meta.duration || src.out_sec || 10;
+      const newIn = Math.min(src.out_sec, Math.max(0, dur - 5));
+      const newOut = dur;
+      const clone = {
+        ...src,
+        uid: `seg_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+        excluded: false,
+        in_sec: Number(newIn.toFixed(1)),
+        out_sec: Number(Math.max(newIn + 0.5, newOut).toFixed(1)),
+      };
+      state.segments.splice(idx + 1, 0, clone);
+      selectSegment(clone.uid);
+      showToast('同じ動画の別区間を追加しました');
+    }
+
+    function setAudioMode(mode) {
+      state.audioMode = mode;
+      document.querySelectorAll('.audio-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.audio === mode);
+      });
+      document.getElementById('bgm-section').style.display = mode === 'orig_only' ? 'none' : 'block';
+      document.getElementById('orig-vol-wrap').style.display = mode === 'bgm_only' ? 'none' : 'flex';
+    }
+
+    function buildPayload() {
+      return {
+        folder: state.folder,
+        segments: state.segments,
+        audio_mode: state.audioMode,
+        bgm_name: state.bgmName || null,
+        orig_volume: Number(document.getElementById('orig-vol').value) / 100,
+        bgm_volume: Number(document.getElementById('bgm-vol').value) / 100,
+        bgm_loop: document.getElementById('bgm-loop').checked,
+        fade_in_sec: Number(document.getElementById('fade-in').value) || 0,
+        fade_out_sec: Number(document.getElementById('fade-out').value) || 0,
+        vertical_fill: document.getElementById('vertical-fill').value,
+        output_filename: document.getElementById('output-filename').value.trim() || 'youtube_joined.mp4',
+      };
+    }
+
+    async function saveProject(silent = false) {
+      await api('/api/project/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildPayload()),
+      });
+      if (!silent) showToast('編集内容を保存しました');
+    }
+
+    async function startExport() {
+      const btn = document.getElementById('btn-export');
+      const box = document.getElementById('export-box');
+      const bar = document.getElementById('export-bar');
+      const msg = document.getElementById('export-msg');
+      try {
+        btn.disabled = true;
+        await saveProject(true);
+        const res = await api('/api/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildPayload()),
+        });
+        state.activeJobId = res.job_id;
+        box.style.display = 'block';
+        bar.style.width = '5%';
+        msg.textContent = '書き出しジョブを開始しました...';
+        pollExport();
+      } catch (err) {
+        btn.disabled = false;
+        showToast(`開始エラー: ${err.message}`);
+      }
+    }
+
+    async function pollExport() {
+      if (!state.activeJobId) return;
+      try {
+        const job = await api(`/api/export/${state.activeJobId}`);
+        const bar = document.getElementById('export-bar');
+        const msg = document.getElementById('export-msg');
+        bar.style.width = `${job.progress || 0}%`;
+        msg.textContent = job.message || '';
+
+        if (job.status === 'done') {
+          document.getElementById('btn-export').disabled = false;
+          const r = job.result || {};
+          msg.textContent = `完了！ ${job.output_filename}（${fmtTime(r.duration)} / ${fmtBytes(r.size_bytes)} / 無劣化:${r.copied_clips}本・統一:${r.normalized_clips}本）`;
+          showToast('YouTube用MP4の書き出しが完了しました！');
+          await loadOutputs();
+          return;
+        }
+        if (job.status === 'error') {
+          document.getElementById('btn-export').disabled = false;
+          showToast('書き出し中にエラーが発生しました');
+          return;
+        }
+        state.pollTimer = setTimeout(pollExport, 800);
+      } catch (err) {
+        document.getElementById('btn-export').disabled = false;
+        document.getElementById('export-msg').textContent = `状態取得エラー: ${err.message}`;
+      }
+    }
+
+    // Event bindings
+    document.getElementById('folder-select').addEventListener('change', (e) => {
+      loadFolderClips(decodeURIComponent(e.target.value));
+    });
+    document.getElementById('btn-reload').addEventListener('click', () => loadFolderClips(state.folder));
+    document.getElementById('btn-save').addEventListener('click', () => saveProject(false));
+    document.getElementById('btn-reset').addEventListener('click', async () => {
+      if (!confirm('除外やトリミングの設定を消して、初期の連番状態に戻しますか？')) return;
+      await api(`/api/project/reset?folder=${encodeURIComponent(state.folder)}`, { method: 'DELETE' });
+      await loadFolderClips(state.folder);
+      showToast('初期連番状態に戻しました');
+    });
+
+    document.getElementById('btn-include-all').addEventListener('click', () => {
+      state.segments.forEach(s => { s.excluded = false; });
+      renderAll();
+    });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderClipList();
+      });
+    });
+
+    videoEl.addEventListener('timeupdate', () => {
+      updateTrimVisuals();
+      const seg = getSeg();
+      if (state.playSegmentOnly && seg && videoEl.currentTime >= seg.out_sec) {
+        videoEl.pause();
+        state.playSegmentOnly = false;
+      }
+    });
+
+    document.getElementById('btn-play-segment').addEventListener('click', () => {
+      const seg = getSeg();
+      if (!seg) return;
+      state.playSegmentOnly = true;
+      videoEl.currentTime = seg.in_sec;
+      videoEl.play();
+    });
+    document.getElementById('btn-seek-m5').addEventListener('click', () => { videoEl.currentTime = Math.max(0, videoEl.currentTime - 5); });
+    document.getElementById('btn-seek-m1').addEventListener('click', () => { videoEl.currentTime = Math.max(0, videoEl.currentTime - 1); });
+    document.getElementById('btn-seek-p1').addEventListener('click', () => { videoEl.currentTime = Math.min(videoEl.duration || 99999, videoEl.currentTime + 1); });
+    document.getElementById('btn-seek-p5').addEventListener('click', () => { videoEl.currentTime = Math.min(videoEl.duration || 99999, videoEl.currentTime + 5); });
+
+    document.getElementById('btn-set-in').addEventListener('click', () => {
+      const seg = getSeg();
+      if (!seg) return;
+      seg.in_sec = Number(Math.min(videoEl.currentTime, Math.max(0, seg.out_sec - 0.3)).toFixed(1));
+      renderAll();
+    });
+    document.getElementById('btn-set-out').addEventListener('click', () => {
+      const seg = getSeg();
+      if (!seg) return;
+      seg.out_sec = Number(Math.max(videoEl.currentTime, seg.in_sec + 0.3).toFixed(1));
+      renderAll();
+    });
+    document.getElementById('btn-reset-trim').addEventListener('click', () => {
+      const seg = getSeg();
+      if (!seg) return;
+      seg.in_sec = 0;
+      seg.out_sec = getMeta(seg).duration || seg.out_sec;
+      renderAll();
+    });
+
+    document.getElementById('range-in').addEventListener('input', (e) => {
+      const seg = getSeg();
+      if (!seg) return;
+      seg.in_sec = Number(Math.min(Number(e.target.value), Math.max(0, seg.out_sec - 0.3)).toFixed(1));
+      videoEl.currentTime = seg.in_sec;
+      renderAll();
+    });
+    document.getElementById('range-out').addEventListener('input', (e) => {
+      const seg = getSeg();
+      if (!seg) return;
+      seg.out_sec = Number(Math.max(Number(e.target.value), seg.in_sec + 0.3).toFixed(1));
+      videoEl.currentTime = seg.out_sec;
+      renderAll();
+    });
+
+    document.querySelectorAll('input[name="trim-mode"]').forEach(el => {
+      el.addEventListener('change', (e) => {
+        const seg = getSeg();
+        if (!seg) return;
+        seg.trim_mode = e.target.value;
+        renderAll();
+      });
+    });
+
+    document.getElementById('btn-toggle-exclude').addEventListener('click', () => {
+      if (state.selectedUid) toggleExclude(state.selectedUid);
+    });
+    document.getElementById('btn-split-another').addEventListener('click', () => {
+      if (state.selectedUid) duplicateSegment(state.selectedUid);
+    });
+    document.getElementById('btn-next-clip').addEventListener('click', () => {
+      const visible = getFilteredSegments();
+      if (!visible.length) return;
+      const curPos = visible.findIndex(v => v.seg.uid === state.selectedUid);
+      const next = visible[(curPos + 1) % visible.length];
+      selectSegment(next.seg.uid);
+    });
+
+    document.querySelectorAll('.audio-btn').forEach(btn => {
+      btn.addEventListener('click', () => setAudioMode(btn.dataset.audio));
+    });
+    document.getElementById('bgm-select').addEventListener('change', (e) => {
+      state.bgmName = decodeURIComponent(e.target.value);
+      updateBgmPreview();
+    });
+    document.getElementById('btn-refresh-bgm').addEventListener('click', () => loadBgmList(state.bgmName));
+    document.getElementById('bgm-upload-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await api('/api/bgm/upload', { method: 'POST', body: fd });
+        await loadBgmList(res.id);
+        showToast(`BGM「${res.name}」を追加しました`);
+      } catch (err) {
+        showToast(`アップロード失敗: ${err.message}`);
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('orig-vol').addEventListener('input', (e) => {
+      document.getElementById('orig-vol-val').textContent = `${e.target.value}%`;
+    });
+    document.getElementById('bgm-vol').addEventListener('input', (e) => {
+      document.getElementById('bgm-vol-val').textContent = `${e.target.value}%`;
+    });
+
+    document.getElementById('btn-export').addEventListener('click', startExport);
+    document.getElementById('btn-refresh-outputs').addEventListener('click', loadOutputs);
+
+    // Keyboard shortcuts (ignore when typing in inputs)
+    document.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        videoEl.paused ? videoEl.play() : videoEl.pause();
+      } else if (e.key.toLowerCase() === 'i') {
+        document.getElementById('btn-set-in').click();
+      } else if (e.key.toLowerCase() === 'o') {
+        document.getElementById('btn-set-out').click();
+      } else if (e.key.toLowerCase() === 'x') {
+        document.getElementById('btn-toggle-exclude').click();
+      } else if (e.key.toLowerCase() === 'n') {
+        document.getElementById('btn-next-clip').click();
+      }
+    });
+
+    // Init
+    loadFolders().catch(err => showToast(`初期化エラー: ${err.message}`));
+    loadOutputs().catch(() => {});
+  </script>
+</body>
+</html>

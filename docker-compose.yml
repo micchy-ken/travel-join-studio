@@ -1,0 +1,19 @@
+services:
+  travel-join-studio:
+    build: .
+    container_name: travel-join-studio
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      - MEDIA_ROOT=/media/videos
+      - BGM_ROOT=/media/bgm
+      - OUTPUT_ROOT=/media/output
+      - CACHE_ROOT=/tmp/travel_join_cache
+    volumes:
+      # 連番動画フォルダ（例: NAS上の /volume1/share/travel_join や Linuxサーバー上のパス）
+      - ${VIDEOS_DIR:-./sample_data/travel_join}:/media/videos
+      # BGMフォルダ（MP3/WAV等。Web UIからアップロードした曲もここに保存されます）
+      - ${BGM_DIR:-./sample_data/bgm}:/media/bgm
+      # YouTube用MP4の書き出し先フォルダ
+      - ${OUTPUT_DIR:-./sample_data/output}:/media/output
+    restart: unless-stopped
