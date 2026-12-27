@@ -1,0 +1,64 @@
+name: Deploy Frontend to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build static frontend with injected VITE_API_BASE_URL
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          if [ -z "$VITE_API_BASE_URL" ]; then
+            echo "ERROR: Repository variable VITE_API_BASE_URL is not set." >&2
+            exit 1
+          fi
+          mkdir -p dist
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          api_base = os.environ["VITE_API_BASE_URL"].strip().rstrip("/")
+          src = Path("app/static/index.html").read_text(encoding="utf-8")
+          if "__API_BASE_URL__" not in src:
+              raise SystemExit("Placeholder __API_BASE_URL__ not found in app/static/index.html")
+          out = src.replace("__API_BASE_URL__", api_base)
+          Path("dist/index.html").write_text(out, encoding="utf-8")
+          Path("dist/.nojekyll").write_text("", encoding="utf-8")
+          print("Built dist/index.html successfully.")
+          PY
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

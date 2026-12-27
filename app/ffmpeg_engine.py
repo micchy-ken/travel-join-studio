@@ -114,44 +114,68 @@ def probe_media(file_path: Path) -> dict:
 
 
 def generate_thumbnail(video_path: Path, thumb_path: Path, seek_sec: Optional[float] = None) -> Path:
-    """Create a lightweight JPEG thumbnail cached on disk."""
+    """Create a lightweight JPEG thumbnail cached on disk using fast keyframe-only decode."""
     thumb_path.parent.mkdir(parents=True, exist_ok=True)
-    if thumb_path.exists() and thumb_path.stat().st_mtime >= video_path.stat().st_mtime:
+    if thumb_path.exists() and thumb_path.stat().st_size > 0 and thumb_path.stat().st_mtime >= video_path.stat().st_mtime:
         return thumb_path
 
+    tmp_path = thumb_path.with_name(f".{thumb_path.stem}.{os.getpid()}.{id(thumb_path)}.tmp.jpg")
     ss = "0.5" if seek_sec is None else f"{max(0.0, seek_sec):.2f}"
+    # Keyframe-only + single-thread decode is ~5-10x faster on 4K files and keeps NAS CPU responsive.
     cmd = [
         "ffmpeg",
         "-y",
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-threads",
+        "1",
+        "-noaccurate_seek",
         "-ss",
         ss,
+        "-skip_frame",
+        "nokey",
         "-i",
         str(video_path),
         "-vframes",
         "1",
         "-vf",
-        "scale=320:-2",
+        "scale=240:-2",
         "-q:v",
-        "6",
-        str(thumb_path),
+        "7",
+        str(tmp_path),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0 or not thumb_path.exists():
-        # Fallback to frame 0 for very short clips
-        cmd_fallback = [
-            "ffmpeg",
-            "-y",
-            "-i",
-            str(video_path),
-            "-vframes",
-            "1",
-            "-vf",
-            "scale=320:-2",
-            "-q:v",
-            "6",
-            str(thumb_path),
-        ]
-        subprocess.run(cmd_fallback, capture_output=True, text=True, check=False)
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0 or not tmp_path.exists() or tmp_path.stat().st_size == 0:
+            # Fallback to frame 0 for very short or non-standard clips
+            cmd_fallback = [
+                "ffmpeg",
+                "-y",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-threads",
+                "1",
+                "-i",
+                str(video_path),
+                "-vframes",
+                "1",
+                "-vf",
+                "scale=240:-2",
+                "-q:v",
+                "7",
+                str(tmp_path),
+            ]
+            subprocess.run(cmd_fallback, capture_output=True, text=True, check=False)
+        if tmp_path.exists() and tmp_path.stat().st_size > 0:
+            os.replace(tmp_path, thumb_path)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
     return thumb_path
 
 
@@ -216,11 +240,24 @@ class SegmentRequest:
 
 
 @dataclass
+class BgmTrackRequest:
+    bgm_path: Path
+    start_sec: float = 0.0
+    duration_sec: Optional[float] = None
+    source_offset_sec: float = 0.0
+    volume: float = 0.25
+    fade_in_sec: float = 0.5
+    fade_out_sec: float = 2.0
+    loop: bool = False
+
+
+@dataclass
 class ExportRequest:
     segments: list[SegmentRequest]
     output_path: Path
     audio_mode: str = "mix"  # "orig_only" | "mix" | "bgm_only"
     bgm_path: Optional[Path] = None
+    bgm_tracks: list[BgmTrackRequest] = field(default_factory=list)
     orig_volume: float = 1.0
     bgm_volume: float = 0.25
     bgm_loop: bool = True
@@ -317,8 +354,24 @@ def run_export_pipeline(
     if not req.segments:
         raise ValueError("結合するクリップが1つも選択されていません。")
 
-    if req.audio_mode in ("mix", "bgm_only") and (not req.bgm_path or not req.bgm_path.exists()):
-        raise ValueError("BGMモードが選択されていますが、BGMファイルが見つかりません。")
+    resolved_bgm_tracks: list[BgmTrackRequest] = list(req.bgm_tracks or [])
+    if not resolved_bgm_tracks and req.bgm_path:
+        resolved_bgm_tracks = [
+            BgmTrackRequest(
+                bgm_path=req.bgm_path,
+                start_sec=0.0,
+                duration_sec=None,
+                source_offset_sec=0.0,
+                volume=req.bgm_volume,
+                fade_in_sec=req.fade_in_sec,
+                fade_out_sec=req.fade_out_sec,
+                loop=req.bgm_loop,
+            )
+        ]
+
+    if req.audio_mode in ("mix", "bgm_only"):
+        if not resolved_bgm_tracks or any(not t.bgm_path or not t.bgm_path.exists() for t in resolved_bgm_tracks):
+            raise ValueError("BGMモードが選択されていますが、BGMファイルが見つかりません。")
 
     report(2, "クリップの仕様を解析中...")
     for seg in req.segments:
@@ -590,39 +643,89 @@ def run_export_pipeline(
             ]
             _run_cmd(cmd_concat, "中間無劣化結合")
 
-            # Stage 3: Mix or replace audio with BGM while keeping video 100% lossless (-c:v copy)
+            # Stage 3: Mix or replace audio with single/multi BGM tracks while keeping video 100% lossless (-c:v copy)
             report(88, "BGMを合成しYouTube用MP4へ書き出し中...")
             total_dur = max(0.2, probe_media(merged_path)["duration"])
-            fade_in = max(0.0, min(req.fade_in_sec, total_dur / 3.0))
-            fade_out = max(0.0, min(req.fade_out_sec, total_dur / 2.0))
-            fade_out_start = max(0.0, total_dur - fade_out)
 
-            bgm_filters = [
-                "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
-                f"atrim=0:{total_dur:.3f}",
-                "asetpts=PTS-STARTPTS",
-                f"volume={max(0.0, req.bgm_volume):.3f}",
-            ]
-            if fade_in > 0.05:
-                bgm_filters.append(f"afade=t=in:st=0:d={fade_in:.2f}")
-            if fade_out > 0.05:
-                bgm_filters.append(f"afade=t=out:st={fade_out_start:.3f}:d={fade_out:.2f}")
-            bgm_chain = ",".join(bgm_filters)
+            bgm_input_args: list[str] = []
+            filter_parts: list[str] = []
+            bgm_pads: list[str] = []
 
-            bgm_input_args = ["-stream_loop", "-1", "-i", str(req.bgm_path)] if req.bgm_loop else ["-i", str(req.bgm_path)]
+            for t_idx, track in enumerate(resolved_bgm_tracks):
+                start_sec = max(0.0, float(track.start_sec or 0.0))
+                if start_sec >= total_dur - 0.05:
+                    continue
+                max_avail = total_dur - start_sec
+                src_offset = max(0.0, float(track.source_offset_sec or 0.0))
+
+                if track.duration_sec is not None and float(track.duration_sec) > 0.05:
+                    play_len = min(float(track.duration_sec), max_avail)
+                elif track.loop:
+                    play_len = max_avail
+                else:
+                    try:
+                        src_dur = max(0.1, float(probe_media(track.bgm_path).get("duration") or 0.0) - src_offset)
+                    except Exception:
+                        src_dur = max_avail
+                    play_len = min(src_dur, max_avail)
+
+                if play_len < 0.05:
+                    continue
+
+                in_idx = 1 + len(bgm_pads)
+                if track.loop:
+                    bgm_input_args += ["-stream_loop", "-1"]
+                if src_offset > 0.05:
+                    bgm_input_args += ["-ss", f"{src_offset:.3f}"]
+                bgm_input_args += ["-i", str(track.bgm_path)]
+
+                fade_in = max(0.0, min(float(track.fade_in_sec or 0.0), play_len / 2.5))
+                fade_out = max(0.0, min(float(track.fade_out_sec or 0.0), play_len / 2.5))
+                fade_out_start = max(0.0, play_len - fade_out)
+                delay_ms = int(round(start_sec * 1000))
+
+                chain = [
+                    "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
+                    f"atrim=0:{play_len:.3f}",
+                    "asetpts=PTS-STARTPTS",
+                    f"volume={max(0.0, float(track.volume)):.3f}",
+                ]
+                if fade_in > 0.05:
+                    chain.append(f"afade=t=in:st=0:d={fade_in:.2f}")
+                if fade_out > 0.05:
+                    chain.append(f"afade=t=out:st={fade_out_start:.3f}:d={fade_out:.2f}")
+                if delay_ms > 0:
+                    chain.append(f"adelay={delay_ms}|{delay_ms}")
+                chain.append(f"apad=whole_dur={total_dur:.3f}")
+                chain.append(f"atrim=0:{total_dur:.3f}")
+
+                pad_name = f"[bgm_{t_idx}]"
+                filter_parts.append(f"[{in_idx}:a]{','.join(chain)}{pad_name}")
+                bgm_pads.append(pad_name)
+
+            if not bgm_pads:
+                # All tracks placed beyond video duration -> silent BGM bed
+                filter_parts.append(f"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=0:{total_dur:.3f}[bgm_mix]")
+            elif len(bgm_pads) == 1:
+                filter_parts.append(f"{bgm_pads[0]}anull[bgm_mix]")
+            else:
+                filter_parts.append(
+                    f"{''.join(bgm_pads)}amix=inputs={len(bgm_pads)}:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total_dur:.3f}[bgm_mix]"
+                )
 
             if req.audio_mode == "bgm_only":
-                filter_complex = f"[1:a]{bgm_chain}[aout]"
+                filter_parts.append("[bgm_mix]anull[aout]")
             else:
                 orig_chain = (
                     f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
                     f"volume={max(0.0, req.orig_volume):.3f}"
                 )
-                filter_complex = (
-                    f"[0:a]{orig_chain}[orig];"
-                    f"[1:a]{bgm_chain}[bgm];"
-                    f"[orig][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
+                filter_parts.append(f"[0:a]{orig_chain}[orig]")
+                filter_parts.append(
+                    "[orig][bgm_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
                 )
+
+            filter_complex = ";".join(filter_parts)
 
             cmd_final = (
                 ["ffmpeg", "-y", "-i", str(merged_path)]

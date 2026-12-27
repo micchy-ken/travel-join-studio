@@ -62,7 +62,13 @@ def run_all_tests():
         make_clip(videos_dir / "seg003.mp4", 4.0, "1280x720", 30, with_audio=True, freq=523)    # will be excluded
         make_clip(videos_dir / "seg004.mp4", 3.0, "720x1280", 24, with_audio=True, freq=659)    # mismatched vertical phone clip
         make_clip(videos_dir / "seg005.mp4", 4.0, "1280x720", 30, with_audio=True, freq=784)    # compatible clip
+        proxy_dir = videos_dir / "Proxy"
+        proxy_dir.mkdir(parents=True, exist_ok=True)
+        make_clip(proxy_dir / "seg001.mp4", 8.0, "640x360", 30, with_audio=True, freq=440)      # lightweight proxy
         make_bgm(bgm_dir / "vlog_theme.mp3", 5.0)
+        sub_bgm_dir = bgm_dir / "travel"
+        sub_bgm_dir.mkdir(parents=True, exist_ok=True)
+        make_bgm(sub_bgm_dir / "vlog_theme2.mp3", 5.0)
 
         os.environ["MEDIA_ROOT"] = str(videos_dir)
         os.environ["BGM_ROOT"] = str(bgm_dir)
@@ -95,18 +101,29 @@ def run_all_tests():
         assert files_map["seg002.mp4"]["has_audio"] is False
         assert files_map["seg004.mp4"]["compatible"] is False
 
-        # 3. Thumbnail & Range stream
+        # 3. Thumbnail & Range stream (with Proxy auto-priority)
+        assert data["proxy_count"] == 1
+        assert files_map["seg001.mp4"]["has_proxy"] is True
+        assert files_map["seg002.mp4"]["has_proxy"] is False
+
         r = client.get("/api/media/thumb?folder=.&name=seg001.mp4")
         assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and len(r.content) > 500
 
         r = client.get("/api/media/stream?folder=.&name=seg001.mp4", headers={"Range": "bytes=0-1023"})
-        assert r.status_code == 206 and len(r.content) == 1024
+        assert r.status_code == 206 and len(r.content) == 1024 and r.headers.get("x-media-quality") == "proxy"
 
-        # 4. BGM list & stream
+        r_orig = client.get("/api/media/stream?folder=.&name=seg001.mp4&quality=original", headers={"Range": "bytes=0-1023"})
+        assert r_orig.status_code == 206 and r_orig.headers.get("x-media-quality") == "original"
+
+        # 4. BGM list (including recursive subfolder) & stream
         r = client.get("/api/bgm?folder=.")
         assert r.status_code == 200
         bgm_list = r.json()["bgm_files"]
-        assert len(bgm_list) == 1 and bgm_list[0]["name"] == "vlog_theme.mp3"
+        assert {b["id"] for b in bgm_list} == {"vlog_theme.mp3", "travel/vlog_theme2.mp3"}, bgm_list
+        sub_entry = next(b for b in bgm_list if b["id"] == "travel/vlog_theme2.mp3")
+        assert sub_entry["folder"] == "travel" and sub_entry["name"] == "vlog_theme2.mp3"
+        r_bs = client.get("/api/bgm/stream?id=travel/vlog_theme2.mp3&folder=.")
+        assert r_bs.status_code == 200 and len(r_bs.content) > 1000
 
         # 5. Project save & restore
         edited_segments = data["segments"]
@@ -219,11 +236,81 @@ def run_all_tests():
         assert meta_c["has_audio"] and 5.5 <= meta_c["duration"] <= 6.5, meta_c
         print("PASS Test C (BGM-only + exact trim):", job_c["result"])
 
-        # 9. Outputs listing & download
+        # 9. Export Test D: Multi-BGM timeline export (2 tracks overlapping + original resolution preserved despite Proxy)
+        r = client.post(
+            "/api/export",
+            json={
+                "folder": ".",
+                "segments": [
+                    {"uid": "d1", "filename": "seg001.mp4", "excluded": False, "in_sec": 0.0, "out_sec": 8.0, "trim_mode": "copy"},
+                    {"uid": "d2", "filename": "seg005.mp4", "excluded": False, "in_sec": 0.0, "out_sec": 4.0, "trim_mode": "copy"},
+                ],
+                "audio_mode": "mix",
+                "orig_volume": 0.8,
+                "bgm_tracks": [
+                    {"uid": "t1", "bgm_name": "vlog_theme.mp3", "start_sec": 0.0, "duration_sec": 5.0, "volume": 0.3, "fade_in_sec": 0.5, "fade_out_sec": 1.5, "loop": False},
+                    {"uid": "t2", "bgm_name": "travel/vlog_theme2.mp3", "start_sec": 3.5, "duration_sec": 8.5, "volume": 0.35, "fade_in_sec": 1.5, "fade_out_sec": 2.0, "loop": True},
+                ],
+                "output_filename": "multi_bgm.mp4",
+            },
+        )
+        assert r.status_code == 200
+        job_d = wait_job(r.json()["job_id"])
+        assert job_d["status"] == "done", job_d
+        assert job_d["result"]["copied_clips"] == 2 and job_d["result"]["normalized_clips"] == 0, job_d["result"]
+        meta_d = probe_media(output_dir / "multi_bgm.mp4")
+        assert meta_d["width"] == 1280 and meta_d["height"] == 720, meta_d  # Original, NOT 640x360 proxy!
+        assert meta_d["has_audio"] and 11.5 <= meta_d["duration"] <= 12.5, meta_d
+        print("PASS Test D (multi-BGM timeline + original lossless despite proxy):", job_d["result"])
+
+        # 10. Outputs listing & download
         r = client.get("/api/outputs")
-        assert r.status_code == 200 and len(r.json()["outputs"]) == 3
+        assert r.status_code == 200 and len(r.json()["outputs"]) == 4
         r = client.get("/api/outputs/download/smart_mix.mp4")
         assert r.status_code == 200 and len(r.content) > 10000
+
+        # 11. Auth middleware: constant-time X-API-Key, media token scoping, and brute-force rate limiting
+        test_key = "test-secret-access-key-0123456789"
+        os.environ["API_KEY"] = test_key
+        try:
+            r = client.get("/api/auth/status")
+            assert r.status_code == 200 and r.json()["auth_required"] is True
+
+            # Missing key -> 401
+            r = client.get("/api/folders")
+            assert r.status_code == 401
+
+            # Wrong key -> 401
+            r = client.get("/api/folders", headers={"X-API-Key": "wrong-key"})
+            assert r.status_code == 401
+
+            # Valid key -> 200 + session media token
+            r = client.get("/api/folders", headers={"X-API-Key": test_key})
+            assert r.status_code == 200
+
+            r_sess = client.post("/api/auth/session", headers={"X-API-Key": test_key})
+            assert r_sess.status_code == 200
+            mt = r_sess.json()["media_token"]
+            assert "." in mt
+
+            # Media token works for stream & download, but NOT for JSON APIs
+            r_stream = client.get(f"/api/media/stream?folder=.&name=seg001.mp4&mt={mt}", headers={"Range": "bytes=0-1023"})
+            assert r_stream.status_code == 206
+            r_dl = client.get(f"/api/outputs/download/smart_mix.mp4?mt={mt}")
+            assert r_dl.status_code == 200
+            r_blocked = client.get(f"/api/folders?mt={mt}")
+            assert r_blocked.status_code == 401
+
+            # Brute-force rate limit triggers 429 from a dedicated IP
+            for _ in range(10):
+                r_bad = client.get("/api/folders", headers={"X-Real-IP": "203.0.113.55", "X-API-Key": "bad"})
+                assert r_bad.status_code == 401
+            r_rl = client.get("/api/folders", headers={"X-Real-IP": "203.0.113.55", "X-API-Key": test_key})
+            assert r_rl.status_code == 429
+            print("PASS Test E (API key auth + signed media token + brute-force rate limit)")
+        finally:
+            os.environ.pop("API_KEY", None)
+
         print("ALL E2E TESTS PASSED!")
 
 

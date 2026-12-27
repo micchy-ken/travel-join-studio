@@ -9,6 +9,8 @@ services:
       - BGM_ROOT=/media/bgm
       - OUTPUT_ROOT=/media/output
       - CACHE_ROOT=/tmp/travel_join_cache
+      - API_KEY_FILE=${API_KEY_FILE:-}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
     volumes:
       # 連番動画フォルダ（例: NAS上の /volume1/share/travel_join や Linuxサーバー上のパス）
       - ${VIDEOS_DIR:-./sample_data/travel_join}:/media/videos
@@ -16,4 +18,6 @@ services:
       - ${BGM_DIR:-./sample_data/bgm}:/media/bgm
       # YouTube用MP4の書き出し先フォルダ
       - ${OUTPUT_DIR:-./sample_data/output}:/media/output
+      # メタデータ解析結果・サムネイルの永続キャッシュ
+      - ./cache:/tmp/travel_join_cache
     restart: unless-stopped

@@ -1,7 +1,12 @@
 __pycache__/
 *.py[cod]
 .env
+.env.*
+!.env.example
+docker-compose.override.yml
 sample_data/
+cache/
+dist/
 .venv/
 venv/
 .DS_Store
